@@ -596,19 +596,35 @@ impl Engine {
         prompt: &[i32],
         params: SampleParams,
         max_new: usize,
-        mut on_frame: impl FnMut(&[i32]),
+        on_frame: impl FnMut(&[i32]),
     ) -> Result<Vec<Vec<i32>>> {
+        self.generate_with_stop(prompt, 0, params, max_new, on_frame).map(|(frames, _)| frames)
+    }
+
+    pub(crate) fn generate_with_stop(
+        &mut self,
+        prompt: &[i32],
+        _voice_rows: usize,
+        params: SampleParams,
+        max_new: usize,
+        mut on_frame: impl FnMut(&[i32]),
+    ) -> Result<(Vec<Vec<i32>>, crate::speak_stop::GenerationStop)> {
+        use crate::speak_stop::{generate_frames, generation_budget};
         self.prefill(prompt, params)?;
-        let mut out = Vec::new();
-        for _ in 0..max_new.min(self.max_len - prompt.len() / self.model.cfg.frame_width()) {
-            let (f, _) = self.step()?;
-            if f[0] == self.model.cfg.eos_token_id {
-                break;
-            }
-            on_frame(&f);
-            out.push(f);
-        }
-        Ok(out)
+        let rows = prompt.len() / self.model.cfg.frame_width();
+        let (limit, exhausted) = generation_budget(max_new, self.max_len - rows);
+        let eos = self.model.cfg.eos_token_id;
+        generate_frames(
+            limit,
+            exhausted,
+            || Ok(()),
+            || {
+                let (f, _) = self.step()?;
+                let ended = f[0] == eos;
+                Ok((f, ended))
+            },
+            |f| on_frame(f),
+        )
     }
 }
 

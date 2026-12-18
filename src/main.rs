@@ -291,7 +291,10 @@ fn main() -> Result<()> {
             let r = common.resolve()?;
             let experts = common.placed(&r)?;
             let mut tts = tts::Tts::load_with(&r.dir, common.max_len, common.chunk, &experts)?;
-            tts.engine.reuse_voice = !common.no_voice_reuse;
+            #[cfg(not(feature = "mlx"))]
+            {
+                tts.engine.reuse_voice = !common.no_voice_reuse;
+            }
             let (free, total) = gpu::mem_info()?;
             eprintln!(
                 "ready in {:.1}s, GPU memory {:.2} / {:.2} GiB",
@@ -405,7 +408,10 @@ fn main() -> Result<()> {
             let mut engine = common.engine()?;
             engine.trace_logits = true;
             let prompt = read_i32(&rows)?;
+            #[cfg(not(feature = "mlx"))]
             engine.prefill(&prompt, common.params(), 0)?;
+            #[cfg(feature = "mlx")]
+            engine.prefill(&prompt, common.params())?;
             let mut f = std::io::BufWriter::new(std::fs::File::create(&out)?);
             for _ in 0..steps {
                 let (frame, trace) = engine.step()?;
@@ -425,7 +431,10 @@ fn main() -> Result<()> {
                 rows[r * width] = 1000 + r as i32;
             }
             let t0 = Instant::now();
+            #[cfg(not(feature = "mlx"))]
             engine.prefill(&rows, common.params(), 0)?;
+            #[cfg(feature = "mlx")]
+            engine.prefill(&rows, common.params())?;
             eprintln!("prefill {prompt_rows} rows: {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
             for _ in 0..5 {
                 engine.step()?;

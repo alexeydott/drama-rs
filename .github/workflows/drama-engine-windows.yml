@@ -26,7 +26,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 25
     env:
-      RUSTUP_TOOLCHAIN: '1.95.0'
+      RUSTUP_TOOLCHAIN: '1.97.0'
       CARGO_TERM_COLOR: always
       PYTHONUTF8: '1'
     outputs:
@@ -59,7 +59,7 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Pin Rust on the hosted runner
-        run: rustup toolchain install 1.95.0 --profile minimal
+        run: rustup toolchain install 1.97.0 --profile minimal
 
       - name: Test release packaging helpers
         run: python -B capi/windows/test-build-component.py

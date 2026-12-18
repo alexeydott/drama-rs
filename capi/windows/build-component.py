@@ -21,8 +21,8 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 NV_ROOT = "https://developer.download.nvidia.com/compute/cuda/redist/"
-RUST = "1.95.0"
-RUST_SHA = "59807616e1fa2540724bfbac14d7976d7e4a3860"
+RUST = "1.97.0"
+RUST_SHA = "2d8144b7880597b6e6d3dfd63a9a9efae3f533d3"
 TARGET = "x86_64-pc-windows-msvc"
 ABI_VERSION = "0.1.0"
 TAG = re.compile(r"engine-[0-9]+\.[0-9]+\.[0-9]+-dot\.[1-9][0-9]*")
@@ -240,7 +240,8 @@ def audit_binary(dll, proof, env, sdk, abi):
     dump = command([msvc_tool(env, "dumpbin.exe"), "/exports", "/imports", dll], env)
     proof.joinpath("pe-exports-imports.txt").write_text(dump, encoding="utf-8")
     exports = parse_exports(dump)
-    require(exports == abi["exports"], f"C ABI/export ordinal mismatch: {exports}")
+    expected = abi["exports"] + [{"ordinal": 12, "name": "drama_set_ru_ipa_compat"}]
+    require(sorted(exports, key=lambda e: e["ordinal"]) == expected, f"C ABI/export ordinal mismatch: {exports}")
     modules = list(re.finditer(r"(?mi)^    ([-_.\w]+\.dll)[\t ]*$", dump))
     actual_deps = sorted(m[1].lower() for m in modules)
     require(actual_deps == abi["imports"], f"Unexpected DLL dependencies: {actual_deps}")
@@ -309,7 +310,7 @@ def main():
     # Force the exact Windows release inputs, not the SDK/target inherited from a workstation.
     env.pop("CARGO_ENCODED_RUSTFLAGS", None)
     env.update({"CUDA_PATH": str(sdk), "CUDA_HOME": str(sdk), "DRAMA_CUDA_ARCH": ",".join(abi["release_archs"]),
-                "CARGO_TARGET_DIR": str(target), "CARGO_INCREMENTAL": "0", "RUSTFLAGS": "-C link-arg=/Brepro",
+                "DRAMA_CUDA_NO_PTX": "1", "CARGO_TARGET_DIR": str(target), "CARGO_INCREMENTAL": "0", "RUSTFLAGS": "-C link-arg=/Brepro",
                 "PATH": str(sdk / "bin") + os.pathsep + env["PATH"]})
     versions = tool_versions(env, sdk, cuda)
     opts = ["--offline"] if args.offline else []

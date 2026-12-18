@@ -4,7 +4,9 @@ This builds the separately downloadable `drama_engine.dll` for Speech Studio. It
 
 ## Build and compatibility
 
-The CI runner is `windows-2022` (x64, VS 2022). The build uses the installed v143 14.44 toolset, Rust 1.95.0, the locked C ABI Cargo graph, CUDA 13.3 redists pinned by size and SHA-256, and no Cargo features. CUDA uses the same native images as the upstream Windows engine-0.1.3 DLL: sm_75, sm_80, sm_86, sm_89, sm_90, sm_100 and sm_120. No PTX is embedded. The Windows CUDA runtime is statically linked, but C/C++ uses the normal dynamic CRT. The engine requires the existing cuBLAS 13, its companion cuBLASLt 13 and the application's usual VC++ runtime. A PE, import-symbol, export/ordinal and CUDA-image audit fails the build if these contracts drift.
+The CI runner is `windows-2022` (x64, VS 2022). The build uses the installed v143 14.44 toolset, Rust 1.97.0, the locked C ABI Cargo graph, CUDA 13.3 redists pinned by size and SHA-256, and no Cargo features. CUDA uses the same native images as the upstream Windows engine-0.1.3 DLL: sm_75, sm_80, sm_86, sm_89, sm_90, sm_100 and sm_120. No PTX is embedded. The Windows CUDA runtime is statically linked, but C/C++ uses the normal dynamic CRT. The engine requires the existing cuBLAS 13, its companion cuBLASLt 13 and the application's usual VC++ runtime. A PE, import-symbol, export/ordinal and CUDA-image audit fails the build if these contracts drift.
+
+The original 11 export ordinals are preserved. Ordinal 12 adds the per-engine Russian pronunciation switch documented in drama_engine.h. The default is off.
 
 The audit is static on hosted runners, not a GPU execution test. Every build records the exact source SHA and tree, toolchain versions, CUDA lock hash and hashes/sizes of the assets. The ZIP uses fixed entry metadata, order and names. Do not assume byte-for-byte identical builds on different Microsoft SDK images; test the actual bytes you will publish.
 
