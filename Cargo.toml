@@ -18,6 +18,8 @@ include = ["/src/", "/kernels/", "/ui/dist/", "/build.rs", "/README.md", "/LICEN
 name = "drama"
 
 [features]
+# Legacy pilot feature. Buffered completion is unconditional.
+strict-buffered-finish = []
 default = ["cuda", "cli"]
 # Preserve the existing custom CUDA engine. Select exactly one compute backend.
 cuda = []

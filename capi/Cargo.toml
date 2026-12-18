@@ -10,6 +10,10 @@ publish = false
 name = "drama_engine"
 crate-type = ["cdylib"]
 
+[features]
+# Legacy pilot switch; the C ABI is strict both with and without this feature.
+strict-buffered-finish = ["drama-rs/strict-buffered-finish"]
+
 [dependencies]
 drama-rs = { path = "..", default-features = false }
 

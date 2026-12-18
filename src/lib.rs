@@ -49,4 +49,5 @@ pub mod model;
 pub mod prompt;
 #[cfg(feature = "serve")]
 pub mod serve;
+mod speak_stop;
 pub mod tts;

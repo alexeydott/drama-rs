@@ -157,7 +157,7 @@ pub unsafe extern "C" fn drama_free(engine: *mut DramaEngine) {
 #[no_mangle]
 pub unsafe extern "C" fn drama_cancel(engine: *mut DramaEngine) {
     if let Some(e) = engine.as_ref() {
-        e.stop.store(true, Ordering::Relaxed);
+        e.stop.store(true, Ordering::Release);
     }
 }
 
@@ -232,8 +232,15 @@ unsafe fn speak(
         let wav = text_arg(ref_wav, "ref_wav").map_err(fail)?;
         let transcript = text_arg(ref_text, "ref_text").map_err(fail)?;
         let mut tts = engine.tts.lock().unwrap_or_else(|p| p.into_inner());
-        engine.stop.store(false, Ordering::Relaxed);
-        let voice = reference(engine, &tts, &wav, &transcript).map_err(fail)?;
+        engine.stop.store(false, Ordering::Release);
+        let voice = reference(engine, &tts, &wav, &transcript);
+        let voice = match voice {
+            Ok(voice) => voice,
+            Err(_) if engine.stop.swap(false, Ordering::AcqRel) => {
+                return Err((DRAMA_CANCELLED, Cancelled.to_string()));
+            }
+            Err(e) => return Err(fail(e)),
+        };
         let opts = SpeakOpts {
             params: SampleParams { temperature: p.temperature, top_k: p.top_k, top_p: p.top_p, pad: 0, seed: p.seed },
             max_new: p.max_new.max(1) as usize,
@@ -246,7 +253,12 @@ unsafe fn speak(
             on_chunk(a);
             Ok(())
         });
-        engine.stop.store(false, Ordering::Relaxed);
+        // The last model frame may be done while the codec is still delivering
+        // earlier chunks. A cancel linearized before this boundary must not
+        // turn into OK (or a frame-budget error) for the caller.
+        if engine.stop.swap(false, Ordering::AcqRel) {
+            return Err((DRAMA_CANCELLED, Cancelled.to_string()));
+        }
         match result {
             Ok(s) => Ok(s.audio),
             Err(e) if e.downcast_ref::<Cancelled>().is_some() => Err((DRAMA_CANCELLED, e.to_string())),
