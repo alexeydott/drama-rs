@@ -17,6 +17,8 @@ name = "drama"
 
 [features]
 default = ["cli"]
+# Opt-in compatibility pilot for buffered sentence output.
+strict-buffered-finish = []
 # the `drama` command-line binary (clap). Disable default features to use drama as a library
 cli = ["dep:clap"]
 

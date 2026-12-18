@@ -10,13 +10,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use tokenizers::Tokenizer;
 
 use crate::codec::{self, Codec};
 use crate::engine::{Engine, SampleParams};
 use crate::model::{Experts, Model};
 use crate::prompt::{self, Reference};
+use crate::speak_stop::{buffered_decision, strict_buffered_mode, BufferedDecision};
 
 /// VRAM left to other programs when the engine sizes itself to the free VRAM: a sixteenth of it, 256 MiB to 1 GiB.
 pub fn auto_margin(free: usize) -> usize {
@@ -205,6 +206,7 @@ impl Tts {
                         first_prompt = rows.clone();
                     }
                     let cap = if opts.split { frame_cap(seg) } else { usize::MAX };
+                    let needs_eos = strict_buffered_mode(cfg!(feature = "strict-buffered-finish"), opts.split, opts.keep_stalled);
                     // A sentence that runs into its cap has stalled (silence with no end); its
                     // audio is already out, so say it again with another seed rather than drop it.
                     let mut seg_frames = Vec::new();
@@ -212,12 +214,24 @@ impl Tts {
                     for attempt in 0..=STALL_RETRIES {
                         let mut params = opts.params;
                         params.seed = params.seed.wrapping_add(i as u64).wrapping_add(attempt as u64 * 1000);
-                        seg_frames = engine.generate(&rows, voice_rows, params, opts.max_new.min(cap), |frame| {
+                        let (generated, ending) = engine.generate_with_stop(&rows, voice_rows, params, opts.max_new.min(cap), |frame| {
                             if opts.keep_stalled {
                                 let _ = tx.send(frame[1..].to_vec());
                             }
                         })?;
-                        stalled = seg_frames.len() >= cap;
+                        seg_frames = generated;
+                        stalled = if needs_eos {
+                            match buffered_decision(ending, cap, attempt < STALL_RETRIES) {
+                                BufferedDecision::Accept => false,
+                                BufferedDecision::Retry => true,
+                                BufferedDecision::Reject(reason) => {
+                                    bail!("sentence {}: {reason}; no audio was returned for this sentence", i + 1);
+                                }
+                            }
+                        } else {
+                            // Preserve configured partial/streamed output and retry policy.
+                            seg_frames.len() >= cap
+                        };
                         if !stalled || (!opts.keep_stalled && attempt == STALL_RETRIES) {
                             if !opts.keep_stalled {
                                 let _ = tx.send(seg_frames.iter().flat_map(|f| f[1..].iter().copied()).collect());

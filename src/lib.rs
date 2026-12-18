@@ -22,4 +22,5 @@ pub mod ffi;
 pub mod gpu;
 pub mod model;
 pub mod prompt;
+mod speak_stop;
 pub mod tts;

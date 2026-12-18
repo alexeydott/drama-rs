@@ -10,6 +10,9 @@ publish = false
 name = "drama_engine"
 crate-type = ["cdylib"]
 
+[features]
+strict-buffered-finish = ["drama-rs/strict-buffered-finish"]
+
 [dependencies]
 drama-rs = { path = "..", default-features = false }
 

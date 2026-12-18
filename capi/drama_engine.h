@@ -38,7 +38,10 @@ int32_t drama_experts(DramaEngine *engine, uint32_t *out_experts, uint64_t *out_
 void drama_free(DramaEngine *engine);
 /* Speaks `text` in the voice of `ref_wav` (any rate, its exact transcript in `ref_text`). The reference is
  * encoded once per (path, transcript, size, modified time) and kept. On DRAMA_OK *out_audio holds *out_len
- * samples, to be released with drama_free_audio. */
+ * samples, to be released with drama_free_audio. With the opt-in strict-buffered-finish
+ * build, a sentence that fails to reach EOS before its frame/context budget is never
+ * sent to the callback. Earlier completed sentences may already have been delivered;
+ * on a non-OK final status the streaming caller must discard the overall result. */
 int32_t drama_speak(DramaEngine *engine, const char *text, const char *ref_wav, const char *ref_text,
                     const DramaParams *params, float **out_audio, size_t *out_len);
 /* Called with each decoded piece of audio (a sentence or more) while drama_speak_stream runs, on another

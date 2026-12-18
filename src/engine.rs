@@ -1448,24 +1448,32 @@ impl Engine {
 
     /// Generate frames until end-of-speech or `max_new` frames.
     pub fn generate(
-        &mut self, prompt: &[i32], voice_rows: usize, params: SampleParams, max_new: usize, mut on_frame: impl FnMut(&[i32]),
+        &mut self, prompt: &[i32], voice_rows: usize, params: SampleParams, max_new: usize, on_frame: impl FnMut(&[i32]),
     ) -> Result<Vec<Vec<i32>>> {
+        self.generate_with_stop(prompt, voice_rows, params, max_new, on_frame).map(|(frames, _)| frames)
+    }
+
+    /// Keep the termination reason; an exhausted bound must not imply EOS.
+    pub(crate) fn generate_with_stop(
+        &mut self, prompt: &[i32], voice_rows: usize, params: SampleParams, max_new: usize, mut on_frame: impl FnMut(&[i32]),
+    ) -> Result<(Vec<Vec<i32>>, crate::speak_stop::GenerationStop)> {
+        use crate::speak_stop::{generation_budget, GenerationStop};
         let width = self.model.cfg.frame_width();
         let rows = prompt.len() / width;
         self.prefill(prompt, params, voice_rows)?;
-        let room = self.max_len - rows;
+        let (limit, exhausted) = generation_budget(max_new, self.max_len - rows);
         let mut out = Vec::new();
-        for _ in 0..max_new.min(room) {
+        for _ in 0..limit {
             if self.stop.load(std::sync::atomic::Ordering::Relaxed) {
                 return Err(Cancelled.into());
             }
             let (frame, _) = self.step()?;
             if frame[0] == self.model.cfg.eos_token_id {
-                break;
+                return Ok((out, GenerationStop::Eos));
             }
             on_frame(&frame);
             out.push(frame);
         }
-        Ok(out)
+        Ok((out, exhausted))
     }
 }
