@@ -1,0 +1,218 @@
+name: Build Windows Drama engine
+
+on:
+  push:
+    branches:
+      - engine/windows-capi
+      - test/drama-engine-windows-ci
+    tags:
+      - 'engine-*-dot.*'
+  pull_request:
+    branches:
+      - engine/windows-capi
+      - test/drama-engine-windows-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-drama-engine-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'alexeydott/drama-rs' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: '1.95.0'
+      CARGO_TERM_COLOR: always
+      PYTHONUTF8: '1'
+    outputs:
+      source: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.source.outputs.tag }}
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate source and any release tag
+        id: source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = (git rev-parse --verify HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit' }
+          $tag = ''
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_EVENT_NAME -eq 'push') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -cnotmatch '^engine-[0-9]+\.[0-9]+\.[0-9]+-dot\.[1-9][0-9]*$') { throw 'Invalid fork engine tag' }
+            $tagCommit = (git rev-parse --verify "refs/tags/$tag^{commit}").Trim()
+            if ($LASTEXITCODE -ne 0 -or $tagCommit -cne $commit) { throw 'Tag does not name this commit' }
+            $branch = (git rev-parse --verify 'refs/remotes/origin/engine/windows-capi').Trim()
+            if ($LASTEXITCODE -ne 0 -or $branch -cne $commit) { throw 'Tag the reviewed engine/windows-capi tip only' }
+          }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Pin Rust on the hosted runner
+        run: rustup toolchain install 1.95.0 --profile minimal
+
+      - name: Test release packaging helpers
+        run: python -B capi/windows/test-build-component.py
+
+      - name: Build and verify Windows x64 component
+        shell: pwsh
+        env:
+          CHECKED_COMMIT: ${{ steps.source.outputs.commit }}
+          COMPONENT_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $options = @('--work', "$env:RUNNER_TEMP/drama-windows-build",
+                       '--out', "$env:RUNNER_TEMP/drama-windows-assets",
+                       '--git-sha', $env:CHECKED_COMMIT, '--allow-download')
+          if ($env:COMPONENT_TAG) { $options += @('--tag', $env:COMPONENT_TAG) }
+          python -B capi/windows/build-component.py @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - id: bundle
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: drama-engine-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/drama-windows-assets
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check that the component artifact has an immutable ID
+        shell: pwsh
+        env:
+          COMPONENT_ARTIFACT_ID: ${{ steps.bundle.outputs.artifact-id }}
+        run: |
+          if ($env:COMPONENT_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*$') { throw 'Missing component artifact ID' }
+
+      - name: Save static audit logs
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: drama-engine-windows-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/drama-windows-build/proof
+          if-no-files-found: ignore
+          retention-days: 14
+
+  stage-draft:
+    if: github.repository == 'alexeydott/drama-rs' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/engine-') && needs.build.outputs.tag != '' && needs.build.outputs.artifact_id != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    env:
+      COMPONENT_TAG: ${{ needs.build.outputs.tag }}
+      COMPONENT_COMMIT: ${{ needs.build.outputs.source }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: staged-component
+
+      - name: Recheck the exact assets, without compiling or executing them
+        working-directory: staged-component
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, re, zipfile
+          from pathlib import Path
+
+          raw = Path('drama_engine.dll')
+          archive = Path('drama-engine-windows-x64-cuda13.3.zip')
+          manifest = Path('drama-engine-windows-x64-cuda13.3.json')
+          sums = Path('SHA256SUMS')
+          files = {raw, archive, manifest, sums}
+          assert set(Path('.').iterdir()) == files
+          assert all(f.is_file() and not f.is_symlink() for f in files)
+          assert 2**20 <= raw.stat().st_size <= 96*2**20
+          assert archive.stat().st_size <= 96*2**20 and manifest.stat().st_size < 32768 and sums.stat().st_size < 1024
+
+          def sha(f):
+              with f.open('rb') as stream:
+                  return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+          expected = ''.join(f'{sha(f)}  {f.name}\n' for f in sorted(files - {sums}, key=lambda p:p.name))
+          assert sums.read_text(encoding='ascii') == expected
+          doc = json.loads(manifest.read_bytes())
+          assert re.fullmatch(r'engine-[0-9]+\.[0-9]+\.[0-9]+-dot\.[1-9][0-9]*', os.environ['COMPONENT_TAG'])
+          assert re.fullmatch(r'[0-9a-f]{40}', os.environ['COMPONENT_COMMIT'])
+          assert doc['tag'] == os.environ['COMPONENT_TAG'] and doc['source_commit'] == os.environ['COMPONENT_COMMIT']
+          assert doc['target'] == 'x86_64-pc-windows-msvc' and doc['schema'] == 1
+          assert doc['model_weights'] is False and doc['native_gpu_smoke'] is False
+          assert doc['cargo_features'] == [] and doc['static_audit']['has_ptx'] is False
+          assert doc['static_audit']['sass_images_per_arch'] == {f'sm_{n}': 2 for n in ('75','80','86','89','90','100','120')}
+          for key, file in [('dll', raw), ('archive', archive)]:
+              assert doc[key] == {'name': file.name, 'bytes': file.stat().st_size, 'sha256': sha(file)}
+          with zipfile.ZipFile(archive) as z:
+              assert z.namelist() == ['LICENSE', 'component.json', 'drama_engine.dll', 'drama_engine.h']
+              assert z.getinfo('drama_engine.dll').file_size == raw.stat().st_size
+              with z.open('drama_engine.dll') as item:
+                  assert hashlib.file_digest(item, 'sha256').hexdigest() == sha(raw)
+              assert json.loads(z.read('component.json')) == {k:v for k,v in doc.items() if k != 'archive'}
+          print('Verified exact Windows component assets for', doc['tag'], doc['source_commit'])
+          PY
+
+      - name: Stage a new draft for native testing
+        working-directory: staged-component
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          assert_tag_commit() {
+            local info kind sha layers=0
+            info="$(gh api "repos/$GH_REPO/git/ref/tags/$COMPONENT_TAG" --jq '.object | [.type,.sha] | @tsv')"
+            IFS=$'\t' read -r kind sha <<< "$info"
+            while [[ "$kind" == tag && $layers -lt 4 ]]; do
+              [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+              info="$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object | [.type,.sha] | @tsv')"
+              IFS=$'\t' read -r kind sha <<< "$info"
+              layers=$((layers + 1))
+            done
+            if [[ "$kind" != commit || "$sha" != "$COMPONENT_COMMIT" ]]; then
+              echo "Remote tag no longer points to the audited commit; refusing to stage" >&2
+              return 1
+            fi
+          }
+          assert_tag_commit
+          existing="$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" \
+            | jq -cer --arg tag "$COMPONENT_TAG" '[.[][] | select(.tag_name == $tag)]')"
+          count="$(jq -er 'length' <<< "$existing")"
+          if [[ "$count" == 0 ]]; then
+            gh release create "$COMPONENT_TAG" --verify-tag --draft --prerelease \
+               --title "Drama engine ${COMPONENT_TAG#engine-} (Windows CUDA 13.3)" \
+               --notes "Windows x64 C ABI component. Source: $COMPONENT_COMMIT.
+          GPU smoke is required on the exact draft DLL before making this release public.
+          Check SHA256SUMS, retain these assets unchanged, and publish this draft only after acceptance." \
+               drama_engine.dll drama-engine-windows-x64-cuda13.3.zip \
+               drama-engine-windows-x64-cuda13.3.json SHA256SUMS
+          elif [[ "$count" == 1 ]] && jq -e '.[0].draft == true' <<< "$existing" >/dev/null; then
+            echo "Draft already exists; verifying it without replacing assets"
+          else
+            echo "Published or ambiguous release already exists; refusing to stage assets"
+            exit 1
+          fi
+          gh release view "$COMPONENT_TAG" --json isDraft,tagName,url,assets \
+            | jq -er --arg tag "$COMPONENT_TAG" 'select(.isDraft and .tagName == $tag and
+              ([.assets[].name] | sort) == ["SHA256SUMS", "drama-engine-windows-x64-cuda13.3.json",
+                "drama-engine-windows-x64-cuda13.3.zip", "drama_engine.dll"]) | .url'
+          verify_dir="$(mktemp -d "$RUNNER_TEMP/drama-draft-assets.XXXXXXXX")"
+          gh release download "$COMPONENT_TAG" --dir "$verify_dir" \
+             --pattern drama_engine.dll --pattern drama-engine-windows-x64-cuda13.3.zip \
+             --pattern drama-engine-windows-x64-cuda13.3.json --pattern SHA256SUMS
+          cmp SHA256SUMS "$verify_dir/SHA256SUMS"
+          (cd "$verify_dir" && sha256sum --check --strict SHA256SUMS)
+          assert_tag_commit

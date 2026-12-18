@@ -1,0 +1,87 @@
+{
+  "nvidia_manifest": "https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.3.0.json",
+  "manifest_sha256": "507eddaab1360336bc0fe17b77552e0b7dfe1e74da888671c3a2f5fad7775db1",
+  "version": "13.3.0",
+  "nvcc": "13.3.33",
+  "cuobjdump": "13.3.29",
+  "packages": [
+    {
+      "component": "cuda_nvcc",
+      "path": "cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-13.3.33-archive.zip",
+      "bytes": 31959263,
+      "sha256": "8fed1ab69ed4e637ad76baff572579630674df9ff02570777800782ee5bdfbc5",
+      "keep": [
+        "bin/",
+        "nvvm/",
+        "include/"
+      ]
+    },
+    {
+      "component": "cuda_crt",
+      "path": "cuda_crt/windows-x86_64/cuda_crt-windows-x86_64-13.3.33-archive.zip",
+      "bytes": 163110,
+      "sha256": "752c528281a06a0ddf89237d760ffd6acde1b9cd59efc35803c2591127ef55f0",
+      "keep": [
+        "include/"
+      ]
+    },
+    {
+      "component": "cuda_cudart",
+      "path": "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.3.29-archive.zip",
+      "bytes": 2589792,
+      "sha256": "1feb7dd266813ffe8dbc24e115183a5ac35a4795c8d34aca0df85ab616b64d9c",
+      "keep": [
+        "include/",
+        "lib/x64/cudart_static.lib"
+      ]
+    },
+    {
+      "component": "cccl",
+      "path": "cccl/windows-x86_64/cccl-windows-x86_64-13.3.3.3.1-archive.zip",
+      "bytes": 3544189,
+      "sha256": "607dcfca31da168171fbdae5b7096ade646c4c2b1e0ff2899077dde0ccbdd6fb",
+      "keep": [
+        "include/"
+      ]
+    },
+    {
+      "component": "libcublas",
+      "path": "libcublas/windows-x86_64/libcublas-windows-x86_64-13.5.1.27-archive.zip",
+      "bytes": 391055517,
+      "sha256": "c946e1c825e05895747a95ed4fee18030b08052c09783b9b7b19818fd2e31f58",
+      "keep": [
+        "include/",
+        "lib/x64/cublas.lib"
+      ]
+    },
+    {
+      "component": "libcurand",
+      "path": "libcurand/windows-x86_64/libcurand-windows-x86_64-10.4.3.29-archive.zip",
+      "bytes": 54953801,
+      "sha256": "d3c518485188990666cf9ad848dab40cd0f686a6760344a52fc9eed24acc5b49",
+      "keep": [
+        "include/"
+      ]
+    },
+    {
+      "component": "libnvvm",
+      "path": "libnvvm/windows-x86_64/libnvvm-windows-x86_64-13.3.33-archive.zip",
+      "bytes": 58567644,
+      "sha256": "e8e48fcceb3ffeb3e421f29fc40252580c6dfd2a841bea3490782233048a5f00",
+      "keep": [
+        "bin/",
+        "nvvm/",
+        "include/"
+      ]
+    },
+    {
+      "component": "cuda_cuobjdump",
+      "path": "cuda_cuobjdump/windows-x86_64/cuda_cuobjdump-windows-x86_64-13.3.29-archive.zip",
+      "bytes": 6265163,
+      "sha256": "50c8ab72fdfec7e5958fbd61988719460093d7ac86e2893377e77c8d908a2350",
+      "keep": [
+        "bin/cuobjdump.exe"
+      ]
+    }
+  ]
+}

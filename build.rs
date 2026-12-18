@@ -41,7 +41,8 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", out.display());
         println!("cargo:rustc-link-lib=static=dramakernels");
         println!("cargo:rustc-link-search=native={cuda}/lib/x64");
-        println!("cargo:rustc-link-lib=dylib=cudart");
+        // The downloadable Windows DLL must not require a separate cudart DLL.
+        println!("cargo:rustc-link-lib=static=cudart_static");
         println!("cargo:rustc-link-lib=dylib=cublas");
         return;
     }

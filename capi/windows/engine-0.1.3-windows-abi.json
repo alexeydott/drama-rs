@@ -1,0 +1,98 @@
+{
+  "baseline_tag": "engine-0.1.3",
+  "baseline_source_commit": "41e6ccd570f0d9993e57aa37255a9812cbfbd45d",
+  "baseline_dll_sha256": "677133f63605d72e3eceb148eb1fd3eee72f0aae02b65750da59bf60d041793f",
+  "baseline_dll_size": 32075264,
+  "release_archs": [
+    "sm_75",
+    "sm_80",
+    "sm_86",
+    "sm_89",
+    "sm_90",
+    "sm_100",
+    "sm_120"
+  ],
+  "cuda_modules": [
+    "codec",
+    "drama"
+  ],
+  "exports": [
+    {
+      "ordinal": 1,
+      "name": "drama_cancel"
+    },
+    {
+      "ordinal": 2,
+      "name": "drama_experts"
+    },
+    {
+      "ordinal": 3,
+      "name": "drama_free"
+    },
+    {
+      "ordinal": 4,
+      "name": "drama_free_audio"
+    },
+    {
+      "ordinal": 5,
+      "name": "drama_last_error"
+    },
+    {
+      "ordinal": 6,
+      "name": "drama_load"
+    },
+    {
+      "ordinal": 7,
+      "name": "drama_load_ex"
+    },
+    {
+      "ordinal": 8,
+      "name": "drama_sample_rate"
+    },
+    {
+      "ordinal": 9,
+      "name": "drama_speak"
+    },
+    {
+      "ordinal": 10,
+      "name": "drama_speak_stream"
+    },
+    {
+      "ordinal": 11,
+      "name": "drama_version"
+    }
+  ],
+  "imports": [
+    "api-ms-win-core-synch-l1-2-0.dll",
+    "api-ms-win-crt-heap-l1-1-0.dll",
+    "api-ms-win-crt-math-l1-1-0.dll",
+    "api-ms-win-crt-runtime-l1-1-0.dll",
+    "api-ms-win-crt-string-l1-1-0.dll",
+    "bcryptprimitives.dll",
+    "cublas64_13.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "vcruntime140.dll"
+  ],
+  "required_cublas_symbols": [
+    "cublasCreate_v2",
+    "cublasGemmEx",
+    "cublasSetStream_v2"
+  ],
+  "available_vcruntime_symbols": [
+    "_CxxThrowException",
+    "__C_specific_handler",
+    "__CxxFrameHandler3",
+    "__std_type_info_destroy_list",
+    "memcmp",
+    "memcpy",
+    "memmove",
+    "memset"
+  ],
+  "expected_runtime": [
+    "cublas64_13.dll",
+    "cublasLt64_13.dll",
+    "VCRUNTIME140.dll"
+  ],
+  "linked_cudart": "static"
+}
