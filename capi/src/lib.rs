@@ -1,5 +1,7 @@
 //! C ABI over drama-rs for programs that load the engine at run time (`drama_engine.h`).
 
+mod ru_ipa;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -39,6 +41,7 @@ struct RefKey {
 
 pub struct DramaEngine {
     tts: Mutex<Tts>,
+    ru_ipa_compat: AtomicBool,
     stop: Arc<AtomicBool>,
     refs: Mutex<HashMap<RefKey, Reference>>,
 }
@@ -98,7 +101,7 @@ pub unsafe extern "C" fn drama_load_ex(model_dir: *const c_char, max_len: u32, p
         let experts = Tts::fitting(dir, vram_limit_mb as usize * (1 << 20)).map_err(|e| format!("{e:#}"))?;
         let tts = Tts::load_with(dir, max_len.max(256) as usize, prefill_chunk.max(16) as usize, &experts).map_err(|e| format!("{e:#}"))?;
         let stop = tts.engine.stop.clone();
-        Ok(DramaEngine { tts: Mutex::new(tts), stop, refs: Mutex::new(HashMap::new()) })
+        Ok(DramaEngine { tts: Mutex::new(tts), ru_ipa_compat: AtomicBool::new(false), stop, refs: Mutex::new(HashMap::new()) })
     }));
     match loaded {
         Ok(Ok(engine)) => Box::into_raw(Box::new(engine)),
@@ -111,6 +114,22 @@ pub unsafe extern "C" fn drama_load_ex(model_dir: *const c_char, max_len: u32, p
             std::ptr::null_mut()
         }
     }
+}
+
+/// # Safety
+/// The engine must be live and idle.
+#[no_mangle]
+pub unsafe extern "C" fn drama_set_ru_ipa_compat(engine: *mut DramaEngine, enabled: i32) -> i32 {
+    let Some(engine) = engine.as_ref() else {
+        set_error("engine is null");
+        return DRAMA_ERROR;
+    };
+    if !matches!(enabled, 0 | 1) {
+        set_error("ru_ipa_compat must be 0 or 1");
+        return DRAMA_ERROR;
+    }
+    engine.ru_ipa_compat.store(enabled == 1, Ordering::Release);
+    DRAMA_OK
 }
 
 /// # Safety
@@ -229,6 +248,11 @@ unsafe fn speak(
     let spoken = catch_unwind(AssertUnwindSafe(|| -> Result<Vec<f32>, (i32, String)> {
         let fail = |e: String| (DRAMA_ERROR, e);
         let text = text_arg(text, "text").map_err(fail)?;
+        let text = if engine.ru_ipa_compat.load(Ordering::Acquire) {
+            ru_ipa::adapt(&text).map_err(|e| fail(e.to_owned()))?
+        } else {
+            std::borrow::Cow::Borrowed(text.as_str())
+        };
         let wav = text_arg(ref_wav, "ref_wav").map_err(fail)?;
         let transcript = text_arg(ref_text, "ref_text").map_err(fail)?;
         let mut tts = engine.tts.lock().unwrap_or_else(|p| p.into_inner());
