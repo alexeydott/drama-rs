@@ -35,6 +35,11 @@ DramaEngine *drama_load_ex(const char *model_dir, uint32_t max_len, uint32_t pre
 /* Where the experts live (DRAMA_EXPERTS_VRAM or _RAM) and, in RAM, the cache's expert reads since loading that
  * hit and that were copied from RAM. Any output may be NULL. */
 int32_t drama_experts(DramaEngine *engine, uint32_t *out_experts, uint64_t *out_hits, uint64_t *out_misses);
+/* Optional Russian Drama 3 pronunciation approximation for the two speak functions.
+ * Set on an idle engine between calls. 0 (default) preserves IPA exactly. 1 maps
+ * et͡ɕ to etʃʲ within phoneme spans of the input only, never the reference.
+ * Use only for Russian prompts. Include this setting in any audio cache key. */
+int32_t drama_set_ru_ipa_compat(DramaEngine *engine, int32_t enabled);
 void drama_free(DramaEngine *engine);
 /* Speaks `text` in the voice of `ref_wav` (any rate, its exact transcript in `ref_text`). The reference is
  * encoded once per (path, transcript, size, modified time) and kept. On DRAMA_OK *out_audio holds *out_len
