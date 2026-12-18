@@ -19,8 +19,31 @@ pub(crate) fn generation_budget(requested: usize, room: usize) -> (usize, Genera
     }
 }
 
-pub(crate) fn strict_buffered_mode(opt_in: bool, split: bool, keep_stalled: bool) -> bool {
-    opt_in && split && !keep_stalled
+pub(crate) fn strict_buffered_mode(split: bool, keep_stalled: bool) -> bool {
+    split && !keep_stalled
+}
+
+// In addition to checking between steps, honor a cancellation that arrives
+// while an in-flight model step is producing EOS or the last allowed frame.
+pub(crate) fn generate_frames<T, E>(
+    limit: usize,
+    exhausted: GenerationStop,
+    mut check_cancelled: impl FnMut() -> Result<(), E>,
+    mut step: impl FnMut() -> Result<(T, bool), E>,
+    mut on_frame: impl FnMut(&T),
+) -> Result<(Vec<T>, GenerationStop), E> {
+    let mut out = Vec::new();
+    for _ in 0..limit {
+        check_cancelled()?;
+        let (frame, eos) = step()?;
+        check_cancelled()?;
+        if eos {
+            return Ok((out, GenerationStop::Eos));
+        }
+        on_frame(&frame);
+        out.push(frame);
+    }
+    Ok((out, exhausted))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -115,12 +138,62 @@ mod tests {
     }
 
     #[test]
-    fn keep_stalled_no_split_and_opt_out_never_enter_strict_policy() {
-        assert!(strict_buffered_mode(true, true, false));
-        for keep in [false, true] {
-            assert!(!strict_buffered_mode(false, true, keep));
-            assert!(!strict_buffered_mode(true, false, keep));
+    fn buffered_sentence_completion_is_required_without_a_feature() {
+        assert!(strict_buffered_mode(true, false));
+        assert!(!strict_buffered_mode(true, true));
+        assert!(!strict_buffered_mode(false, false));
+        assert!(!strict_buffered_mode(false, true));
+    }
+
+    #[test]
+    fn cancellation_during_last_allowed_step_wins_over_budget_or_eos() {
+        use std::cell::Cell;
+        for eos in [false, true] {
+            let at = Cell::new(0);
+            let stop = Cell::new(false);
+            let mut heard = Vec::new();
+            let result = generate_frames(
+                2,
+                FrameBudget(2),
+                || if stop.get() { Err("cancelled") } else { Ok(()) },
+                || {
+                    at.set(at.get() + 1);
+                    if at.get() == 2 { stop.set(true); }
+                    Ok((at.get(), at.get() == 2 && eos))
+                },
+                |x| heard.push(*x),
+            );
+            assert_eq!(result, Err("cancelled"));
+            assert_eq!(at.get(), 2);
+            assert_eq!(heard, [1]);
         }
-        assert!(!strict_buffered_mode(true, true, true));
+    }
+
+    #[test]
+    fn eos_on_the_last_step_does_not_send_an_eos_frame_or_sample_again() {
+        let mut steps = 0;
+        let mut heard = Vec::new();
+        let result = generate_frames(
+            2,
+            FrameBudget(2),
+            || Ok::<_, ()>(()),
+            || { steps += 1; Ok((steps, steps == 2)) },
+            |x| heard.push(*x),
+        );
+        assert_eq!(result, Ok((vec![1], Eos)));
+        assert_eq!(steps, 2);
+        assert_eq!(heard, [1]);
+    }
+
+    #[test]
+    fn first_frame_is_not_requested_if_cancelled() {
+        let result = generate_frames(
+            1,
+            ContextFull(1),
+            || Err("cancelled"),
+            || -> Result<(u8, bool), &str> { panic!("no model step") },
+            |_| panic!("no frame callback"),
+        );
+        assert_eq!(result, Err("cancelled"));
     }
 }

@@ -206,7 +206,7 @@ impl Tts {
                         first_prompt = rows.clone();
                     }
                     let cap = if opts.split { frame_cap(seg) } else { usize::MAX };
-                    let needs_eos = strict_buffered_mode(cfg!(feature = "strict-buffered-finish"), opts.split, opts.keep_stalled);
+                    let needs_eos = strict_buffered_mode(opts.split, opts.keep_stalled);
                     // A sentence that runs into its cap has stalled (silence with no end); its
                     // audio is already out, so say it again with another seed rather than drop it.
                     let mut seg_frames = Vec::new();

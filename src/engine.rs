@@ -1457,23 +1457,29 @@ impl Engine {
     pub(crate) fn generate_with_stop(
         &mut self, prompt: &[i32], voice_rows: usize, params: SampleParams, max_new: usize, mut on_frame: impl FnMut(&[i32]),
     ) -> Result<(Vec<Vec<i32>>, crate::speak_stop::GenerationStop)> {
-        use crate::speak_stop::{generation_budget, GenerationStop};
+        use crate::speak_stop::{generate_frames, generation_budget};
         let width = self.model.cfg.frame_width();
         let rows = prompt.len() / width;
         self.prefill(prompt, params, voice_rows)?;
         let (limit, exhausted) = generation_budget(max_new, self.max_len - rows);
-        let mut out = Vec::new();
-        for _ in 0..limit {
-            if self.stop.load(std::sync::atomic::Ordering::Relaxed) {
-                return Err(Cancelled.into());
-            }
-            let (frame, _) = self.step()?;
-            if frame[0] == self.model.cfg.eos_token_id {
-                return Ok((out, GenerationStop::Eos));
-            }
-            on_frame(&frame);
-            out.push(frame);
-        }
-        Ok((out, exhausted))
+        let stop = self.stop.clone();
+        let eos_token = self.model.cfg.eos_token_id;
+        generate_frames(
+            limit,
+            exhausted,
+            || {
+                if stop.load(std::sync::atomic::Ordering::Acquire) {
+                    Err(Cancelled.into())
+                } else {
+                    Ok(())
+                }
+            },
+            || {
+                let (frame, _) = self.step()?;
+                let eos = frame[0] == eos_token;
+                Ok((frame, eos))
+            },
+            |frame| on_frame(frame),
+        )
     }
 }
