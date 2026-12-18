@@ -1,0 +1,13 @@
+EXPORTS
+    drama_cancel @1
+    drama_experts @2
+    drama_free @3
+    drama_free_audio @4
+    drama_last_error @5
+    drama_load @6
+    drama_load_ex @7
+    drama_sample_rate @8
+    drama_speak @9
+    drama_speak_stream @10
+    drama_version @11
+    drama_set_ru_ipa_compat @12

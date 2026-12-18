@@ -46,6 +46,12 @@ class ComponentTests(unittest.TestCase):
                     self.assertEqual(member.date_time, (1980, 1, 1, 0, 0, 0))
                     self.assertEqual(member.external_attr >> 16, 0o100644)
 
+    def test_windows_definition_preserves_baseline_ordinals(self):
+        abi = build.read_json(src.with_name("engine-0.1.3-windows-abi.json"))
+        lines = (src.parents[1] / "drama_engine.def").read_text(encoding="ascii").splitlines()
+        expected = [e["name"] + " @" + str(e["ordinal"]) for e in abi["exports"]]
+        self.assertEqual([line.strip() for line in lines], ["EXPORTS", *expected, "drama_set_ru_ipa_compat @12"])
+
     def test_pe_export_table_accepts_crlf_and_self_name(self):
         dump = ("          2 number of functions\r\n"
                 "          2 number of names\r\n"
