@@ -64,6 +64,19 @@ jobs:
       - name: Test release packaging helpers
         run: python -B capi/windows/test-build-component.py
 
+      - name: Test the opt-in IPA module
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $module = (Resolve-Path 'capi/src/ru_ipa.rs').Path
+          $source = Join-Path $env:RUNNER_TEMP 'test_ipa.rs'
+          $binary = Join-Path $env:RUNNER_TEMP 'test_ipa.exe'
+          "#[path = r`"$module`"] mod ru_ipa;" | Set-Content -LiteralPath $source -Encoding utf8
+          rustc --edition 2021 --test $source -o $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build and verify Windows x64 component
         shell: pwsh
         env:
@@ -154,6 +167,11 @@ jobs:
           assert doc['model_weights'] is False and doc['native_gpu_smoke'] is False
           assert doc['cargo_features'] == [] and doc['static_audit']['has_ptx'] is False
           assert doc['static_audit']['sass_images_per_arch'] == {f'sm_{n}': 2 for n in ('75','80','86','89','90','100','120')}
+          expected_exports = ['drama_cancel', 'drama_experts', 'drama_free', 'drama_free_audio',
+                              'drama_last_error', 'drama_load', 'drama_load_ex', 'drama_sample_rate',
+                              'drama_speak', 'drama_speak_stream', 'drama_version', 'drama_set_ru_ipa_compat']
+          assert sorted(doc['static_audit']['exports'], key=lambda e: e['ordinal']) == [
+              {'name': name, 'ordinal': n} for n, name in enumerate(expected_exports, 1)]
           for key, file in [('dll', raw), ('archive', archive)]:
               assert doc[key] == {'name': file.name, 'bytes': file.stat().st_size, 'sha256': sha(file)}
           with zipfile.ZipFile(archive) as z:
